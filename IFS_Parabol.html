@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attractor Parabol Tổng Quát với Hệ Tọa Độ</title>
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']]
+            },
+            svg: {
+                fontCache: 'global'
+            }
+        };
+    </script>
+    <script type="text/javascript" id="MathJax-script" async
+        src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js">
+    </script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            display: flex;
+            margin: 0;
+            height: 100vh;
+            background-color: #f4f4f9;
+        }
+        .controls {
+            flex: 1;
+            padding: 20px;
+            background-color: #ffffff;
+            border-right: 2px solid #ddd;
+            overflow-y: auto;
+            min-width: 400px;
+        }
+        .canvas-container {
+            flex: 2;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background-color: #e9eef2;
+        }
+        canvas {
+            border: 1px solid #ccc;
+            background-color: #000;
+        }
+        h1, h2 {
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 5px;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+        }
+        .control-group input[type="number"] {
+            width: 80px;
+            margin-left: 10px;
+        }
+        #equations {
+            margin-top: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #f9f9f9;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <h1>Bảng điều khiển Attractor</h1>
+        <p>Thay đổi các tham số của Parabol $x_2 = Ax_1^2 + Bx_1 + C$ trên miền $[\alpha, \beta]$.</p>
+
+        <div class="control-group">
+            <label for="A">A:</label>
+            <span><input type="range" id="A" min="-10" max="10" value="-4" step="0.1"><input type="number" id="A_val" value="-4" step="0.1"></span>
+        </div>
+        <div class="control-group">
+            <label for="B">B:</label>
+            <span><input type="range" id="B" min="-10" max="10" value="4" step="0.1"><input type="number" id="B_val" value="4" step="0.1"></span>
+        </div>
+        <div class="control-group">
+            <label for="C">C:</label>
+            <span><input type="range" id="C" min="-10" max="10" value="0" step="0.1"><input type="number" id="C_val" value="0" step="0.1"></span>
+        </div>
+        <div class="control-group">
+            <label for="alpha">&alpha; (alpha):</label>
+            <span><input type="range" id="alpha" min="-10" max="10" value="0" step="0.1"><input type="number" id="alpha_val" value="0" step="0.1"></span>
+        </div>
+        <div class="control-group">
+            <label for="beta">&beta; (beta):</label>
+            <span><input type="range" id="beta" min="-10" max="10" value="1" step="0.1"><input type="number" id="beta_val" value="1" step="0.1"></span>
+        </div>
+
+        <div id="equations">
+            <h2>Hệ Hàm Co (IFS)</h2>
+            <div id="f1_eq"></div>
+            <div id="f2_eq"></div>
+        </div>
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="attractorCanvas" width="800" height="800"></canvas>
+    </div>
+
+    <script>
+        const sliders = { A: document.getElementById('A'), B: document.getElementById('B'), C: document.getElementById('C'), alpha: document.getElementById('alpha'), beta: document.getElementById('beta') };
+        const values = { A: document.getElementById('A_val'), B: document.getElementById('B_val'), C: document.getElementById('C_val'), alpha: document.getElementById('alpha_val'), beta: document.getElementById('beta_val') };
+        const canvas = document.getElementById('attractorCanvas');
+        const ctx = canvas.getContext('2d');
+        const f1EqDiv = document.getElementById('f1_eq');
+        const f2EqDiv = document.getElementById('f2_eq');
+        
+        const NUM_POINTS = 100000;
+
+        function calculateIFS(params) {
+            let { A, B, C, alpha, beta } = params;
+            if (alpha >= beta) {
+                beta = alpha + 0.1;
+                sliders.beta.value = beta.toFixed(1);
+                values.beta.value = beta.toFixed(1);
+            }
+            const s1 = 0.5, t1 = 0.25, u1 = alpha / 2, k1 = A * alpha / 2 + B / 4, v1 = A * alpha * alpha / 4 + B * alpha / 2 + 3 * C / 4;
+            const s2 = 0.5, t2 = 0.25, u2 = beta / 2, k2 = A * beta / 2 + B / 4, v2 = A * beta * beta / 4 + B * beta / 2 + 3 * C / 4;
+            return { f1: { M: [[s1, 0], [k1, t1]], b: [u1, v1] }, f2: { M: [[s2, 0], [k2, t2]], b: [u2, v2] } };
+        }
+
+        function updateMathJax(ifs) {
+            f1EqDiv.innerHTML = `$$ f_1(\\mathbf{x}) = \\begin{pmatrix} ${ifs.f1.M[0][0].toFixed(2)} & 0 \\ ${ifs.f1.M[1][0].toFixed(2)} & ${ifs.f1.M[1][1].toFixed(2)} \\end{pmatrix} \\mathbf{x} + \\begin{pmatrix} ${ifs.f1.b[0].toFixed(2)} \\ ${ifs.f1.b[1].toFixed(2)} \\end{pmatrix} $$`;
+            f2EqDiv.innerHTML = `$$ f_2(\\mathbf{x}) = \\begin{pmatrix} ${ifs.f2.M[0][0].toFixed(2)} & 0 \\ ${ifs.f2.M[1][0].toFixed(2)} & ${ifs.f2.M[1][1].toFixed(2)} \\end{pmatrix} \\mathbf{x} + \\begin{pmatrix} ${ifs.f2.b[0].toFixed(2)} \\ ${ifs.f2.b[1].toFixed(2)} \\end{pmatrix} $$`;
+            MathJax.typesetPromise();
+        }
+
+        function applyTransform(point, func) {
+            const [x, y] = point;
+            const newX = func.M[0][0] * x + func.M[0][1] * y + func.b[0];
+            const newY = func.M[1][0] * x + func.M[1][1] * y + func.b[1];
+            return [newX, newY];
+        }
+
+        // *** HÀM MỚI: Tính bước nhảy "đẹp" cho lưới ***
+        function calculateNiceStep(range) {
+            const exponent = Math.floor(Math.log10(range));
+            const powerOf10 = Math.pow(10, exponent);
+            const relativeRange = range / powerOf10; // (từ 1 đến 10)
+            
+            if (relativeRange < 2) return powerOf10 / 5; // 0.2
+            if (relativeRange < 5) return powerOf10 / 2; // 0.5
+            return powerOf10; // 1
+        }
+
+        // *** HÀM MỚI: Vẽ lưới và trục tọa độ ***
+        function drawGridAndAxes(transform) {
+            const { math_min_x, math_max_x, math_min_y, math_max_y, toCanvas } = transform;
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+            ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+            ctx.font = "12px Arial";
+            ctx.lineWidth = 1;
+
+            // Tính bước nhảy cho lưới
+            const stepX = calculateNiceStep(math_max_x - math_min_x);
+            const stepY = calculateNiceStep(math_max_y - math_min_y);
+
+            // Vẽ lưới dọc
+            for (let x = Math.ceil(math_min_x / stepX) * stepX; x <= math_max_x; x += stepX) {
+                const cx = toCanvas(x, 0)[0];
+                ctx.beginPath();
+                ctx.moveTo(cx, 0);
+                ctx.lineTo(cx, canvas.height);
+                ctx.stroke();
+                // Vẽ nhãn X
+                const label = parseFloat(x.toPrecision(4));
+                ctx.fillText(label, cx + 5, toCanvas(x,0)[1] - 5);
+            }
+
+            // Vẽ lưới ngang
+            for (let y = Math.ceil(math_min_y / stepY) * stepY; y <= math_max_y; y += stepY) {
+                const cy = toCanvas(0, y)[1];
+                ctx.beginPath();
+                ctx.moveTo(0, cy);
+                ctx.lineTo(canvas.width, cy);
+                ctx.stroke();
+                 // Vẽ nhãn Y
+                const label = parseFloat(y.toPrecision(4));
+                if (Math.abs(label)>1e-9) ctx.fillText(label, toCanvas(0,y)[0] + 5, cy - 5);
+            }
+            
+            // Vẽ trục tọa độ đậm hơn
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+            ctx.lineWidth = 2;
+            
+            // Trục Y (x=0)
+            if (math_min_x <= 0 && math_max_x >= 0) {
+                const ox = toCanvas(0, 0)[0];
+                ctx.beginPath();
+                ctx.moveTo(ox, 0);
+                ctx.lineTo(ox, canvas.height);
+                ctx.stroke();
+            }
+            // Trục X (y=0)
+            if (math_min_y <= 0 && math_max_y >= 0) {
+                const oy = toCanvas(0, 0)[1];
+                ctx.beginPath();
+                ctx.moveTo(0, oy);
+                ctx.lineTo(canvas.width, oy);
+                ctx.stroke();
+            }
+        }
+
+        // Hàm vẽ Attractor
+        function drawAttractor(ifs) {
+            const { A, B, C, alpha, beta } = getCurrentParams();
+            const parabolaFunc = x => A * x * x + B * x + C;
+
+            let minY = parabolaFunc(alpha), maxY = parabolaFunc(alpha);
+            if (A !== 0) {
+                const vertexX = -B / (2 * A);
+                if (vertexX > alpha && vertexX < beta) {
+                    const vertexY = parabolaFunc(vertexX);
+                    minY = Math.min(minY, vertexY);
+                    maxY = Math.max(maxY, vertexY);
+                }
+            }
+            minY = Math.min(minY, parabolaFunc(beta));
+            maxY = Math.max(maxY, parabolaFunc(beta));
+
+            const padding = 0.1 * Math.max(beta - alpha, maxY - minY, 1);
+            const math_min_x = alpha - padding;
+            const math_max_x = beta + padding;
+            const math_min_y = minY - padding;
+            const math_max_y = maxY + padding;
+            
+            // Hàm chuyển đổi tọa độ
+            const toCanvas = (mathX, mathY) => {
+                const canvasX = canvas.width * (mathX - math_min_x) / (math_max_x - math_min_x);
+                const canvasY = canvas.height * (1 - (mathY - math_min_y) / (math_max_y - math_min_y));
+                return [canvasX, canvasY];
+            };
+            
+            const transform = { math_min_x, math_max_x, math_min_y, math_max_y, toCanvas };
+
+            // Xóa canvas
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // *** Vẽ lưới và trục ***
+            drawGridAndAxes(transform);
+            
+            // Bắt đầu Chaos Game
+            let point = [alpha, parabolaFunc(alpha)];
+
+            for (let i = 0; i < NUM_POINTS; i++) {
+                let chosenFunc, color;
+                if (Math.random() < 0.5) {
+                    chosenFunc = ifs.f1;
+                    color = '#39FF14'; // Xanh lá neon
+                } else {
+                    chosenFunc = ifs.f2;
+                    color = '#FF1493'; // Đỏ tươi neon
+                }
+                point = applyTransform(point, chosenFunc);
+                
+                if (i > 20) {
+                    const [canvasX, canvasY] = toCanvas(point[0], point[1]);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(canvasX, canvasY, 1, 1);
+                }
+            }
+        }
+
+        function getCurrentParams() {
+            return {
+                A: parseFloat(sliders.A.value),
+                B: parseFloat(sliders.B.value),
+                C: parseFloat(sliders.C.value),
+                alpha: parseFloat(sliders.alpha.value),
+                beta: parseFloat(sliders.beta.value)
+            };
+        }
+
+        function updateAndRedraw() {
+            const params = getCurrentParams();
+            const ifs = calculateIFS(params);
+            updateMathJax(ifs);
+            drawAttractor(ifs);
+        }
+
+        for (const key in sliders) {
+            sliders[key].addEventListener('input', () => {
+                values[key].value = sliders[key].value;
+                updateAndRedraw();
+            });
+            values[key].addEventListener('input', () => {
+                sliders[key].value = values[key].value;
+                updateAndRedraw();
+            });
+        }
+        
+        window.onload = updateAndRedraw;
+    </script>
+</body>
+</html>
